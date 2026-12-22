@@ -3,6 +3,8 @@
 A browser-only tool to fix up PDF documents (comics, scans, books) and export every page as an image.
 No server, no uploads: everything runs locally in your browser, so it can be hosted for free on GitHub Pages.
 
+Link : https://vishalsoniindia.github.io/ComicsCorrector/
+
 ## Features
 
 | Feature | Where |
