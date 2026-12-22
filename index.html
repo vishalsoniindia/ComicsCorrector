@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#1a1d25" />
+  <title>ComicsCorrector – PDF page editor & image exporter</title>
+  <meta name="description" content="Convert PDF pages to images, trim white borders, split double pages, fix page sizes and reorder pages – all in your browser." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='10' y='6' width='34' height='46' rx='4' fill='%234f8cff'/%3E%3Crect x='20' y='14' width='34' height='46' rx='4' fill='%23ffb84f'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js" defer></script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body class="mv-pages">
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <span>Comics<b>Corrector</b></span>
+    </div>
+    <div class="top-actions">
+      <button id="btnOpen" class="btn primary" title="Open a PDF (replaces current project)">Open<span class="lbl"> PDF</span></button>
+      <div class="dropdown">
+        <button class="btn" id="btnInsertMenu" aria-haspopup="true">+<span class="lbl"> Insert</span> ▾</button>
+        <div class="menu" id="insertMenu" hidden>
+          <button data-insert="pdf">PDF pages…</button>
+          <button data-insert="images">Images…</button>
+          <button data-insert="blank">Blank page</button>
+        </div>
+      </div>
+      <span class="sep"></span>
+      <button id="btnUndo" class="btn icon" title="Undo (Ctrl+Z)" disabled>↶</button>
+      <button id="btnRedo" class="btn icon" title="Redo (Ctrl+Shift+Z)" disabled>↷</button>
+      <span class="sep"></span>
+      <label class="zoom" title="Thumbnail size">
+        <span>Thumbs</span>
+        <input type="range" id="thumbSize" min="90" max="300" value="150" />
+      </label>
+    </div>
+    <div class="top-actions right">
+      <button id="btnExportZip" class="btn accent" title="Download all pages as images in a ZIP">⬇ <span class="lbl">Images </span>ZIP</button>
+      <button id="btnExportPdf" class="btn" title="Download the edited document as a PDF">⬇ PDF</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- ============ TOOLS ============ -->
+    <aside class="tools">
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="pages">Pages</button>
+        <button class="tab" data-tab="trim">Trim</button>
+        <button class="tab" data-tab="split">Split</button>
+        <button class="tab" data-tab="size">Size</button>
+        <button class="tab" data-tab="export">Export</button>
+      </nav>
+
+      <!-- PAGES -->
+      <section class="panel active" data-panel="pages">
+        <h3>Selection</h3>
+        <div class="row wrap">
+          <button class="btn sm" data-act="selAll">All</button>
+          <button class="btn sm" data-act="selNone">None</button>
+          <button class="btn sm" data-act="selInvert">Invert</button>
+          <button class="btn sm" data-act="selOdd">Odd</button>
+          <button class="btn sm" data-act="selEven">Even</button>
+        </div>
+        <p class="hint">Click = select · Ctrl/⌘+click = toggle · Shift+click = range. Drag thumbnails to reorder.</p>
+
+        <h3>Move</h3>
+        <div class="row wrap">
+          <button class="btn sm" data-act="moveStart" title="Move selected to start">⇤ Start</button>
+          <button class="btn sm" data-act="moveLeft" title="Move left (Alt+←)">← Left</button>
+          <button class="btn sm" data-act="moveRight" title="Move right (Alt+→)">Right →</button>
+          <button class="btn sm" data-act="moveEnd" title="Move selected to end">End ⇥</button>
+        </div>
+        <div class="row">
+          <label class="inline">To position <input type="number" id="movePos" min="1" value="1" class="num" /></label>
+          <button class="btn sm" data-act="moveTo">Move</button>
+          <button class="btn sm" data-act="reverse" title="Reverse order of selected pages">Reverse</button>
+        </div>
+
+        <h3>Edit</h3>
+        <div class="row wrap">
+          <button class="btn sm" data-act="duplicate" title="Ctrl+D">Duplicate</button>
+          <button class="btn sm" data-act="copy" title="Ctrl+C">Copy</button>
+          <button class="btn sm" data-act="cut" title="Ctrl+X">Cut</button>
+          <button class="btn sm" data-act="pasteBefore">Paste before</button>
+          <button class="btn sm" data-act="pasteAfter" title="Ctrl+V">Paste after</button>
+          <button class="btn sm danger" data-act="delete" title="Delete key">Delete</button>
+        </div>
+        <p class="hint" id="clipInfo">Clipboard empty.</p>
+
+        <h3>Insert (after selection)</h3>
+        <div class="row wrap">
+          <button class="btn sm" data-insert="blank">Blank page</button>
+          <button class="btn sm" data-insert="images">Images…</button>
+          <button class="btn sm" data-insert="pdf">PDF pages…</button>
+        </div>
+
+        <h3>Transform</h3>
+        <div class="row wrap">
+          <button class="btn sm" data-act="rotL">⟲ Rotate left</button>
+          <button class="btn sm" data-act="rotR">⟳ Rotate right</button>
+          <button class="btn sm" data-act="resetEdits" title="Remove crop, rotation and resize">Reset edits</button>
+        </div>
+
+        <details class="shortcuts">
+          <summary>Keyboard shortcuts</summary>
+          <ul>
+            <li><kbd>Del</kbd> delete · <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicate</li>
+            <li><kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>X</kbd>/<kbd>V</kbd> copy / cut / paste</li>
+            <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> redo</li>
+            <li><kbd>←</kbd>/<kbd>→</kbd> navigate · <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> move pages</li>
+            <li><kbd>Ctrl</kbd>+<kbd>A</kbd> select all · <kbd>Esc</kbd> cancel</li>
+          </ul>
+        </details>
+      </section>
+
+      <!-- TRIM -->
+      <section class="panel" data-panel="trim">
+        <h3>Remove borders</h3>
+        <p class="hint">Detects empty margins on every page and shows the result as a live preview before you apply it.</p>
+        <label class="field">Border colour
+          <select id="trimBg">
+            <option value="white">White</option>
+            <option value="auto">Auto (detect from edges)</option>
+            <option value="black">Black</option>
+          </select>
+        </label>
+        <label class="field">Colour tolerance <output id="trimTolOut">30</output>
+          <input type="range" id="trimTol" min="0" max="120" value="30" />
+        </label>
+        <label class="field">Ignore specks (% of line) <output id="trimNoiseOut">0.5</output>
+          <input type="range" id="trimNoise" min="0" max="5" step="0.1" value="0.5" />
+        </label>
+        <label class="field">Keep padding (%) <output id="trimPadOut">0.5</output>
+          <input type="range" id="trimPad" min="0" max="5" step="0.1" value="0.5" />
+        </label>
+        <label class="field">Apply to
+          <select id="trimScope">
+            <option value="all">All pages</option>
+            <option value="selected">Selected pages</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" id="trimUniform" /> Same margins on all pages (smallest common trim)</label>
+        <div class="row">
+          <button class="btn primary" data-act="trimDetect">Detect &amp; preview</button>
+        </div>
+        <div class="pending-box" id="trimPendingBox" hidden>
+          <p id="trimPendingText"></p>
+          <div class="row">
+            <button class="btn accent" data-act="trimApply">Apply trim</button>
+            <button class="btn" data-act="trimCancel">Cancel</button>
+          </div>
+        </div>
+
+        <h3>Manual crop (selected)</h3>
+        <div class="grid4">
+          <label>Top % <input type="number" id="mcTop" value="0" min="0" max="49" step="0.5" class="num" /></label>
+          <label>Bottom % <input type="number" id="mcBottom" value="0" min="0" max="49" step="0.5" class="num" /></label>
+          <label>Left % <input type="number" id="mcLeft" value="0" min="0" max="49" step="0.5" class="num" /></label>
+          <label>Right % <input type="number" id="mcRight" value="0" min="0" max="49" step="0.5" class="num" /></label>
+        </div>
+        <div class="row wrap">
+          <button class="btn sm" data-act="manualCrop">Crop selected</button>
+          <button class="btn sm" data-act="resetCrop" title="Restore the full original page">Reset crop</button>
+        </div>
+      </section>
+
+      <!-- SPLIT -->
+      <section class="panel" data-panel="split">
+        <h3>Split double pages</h3>
+        <p class="hint">Cuts a spread (two pages scanned side by side) into two separate pages, in reading order.</p>
+        <label class="field">Wide page if width/height ≥ <output id="splitRatioOut">1.20</output>
+          <input type="range" id="splitRatio" min="1" max="2" step="0.05" value="1.2" />
+        </label>
+        <div class="row">
+          <button class="btn sm" data-act="findWide">Select wide pages</button>
+          <span class="hint" id="wideInfo"></span>
+        </div>
+        <label class="field">Reading order
+          <select id="splitOrder">
+            <option value="ltr">Left → Right (western)</option>
+            <option value="rtl">Right → Left (manga)</option>
+          </select>
+        </label>
+        <label class="field">Cut position (%) <output id="splitPosOut">50</output>
+          <input type="range" id="splitPos" min="30" max="70" step="0.5" value="50" />
+        </label>
+        <label class="field">Remove gutter (% each side of cut) <output id="splitGutterOut">0</output>
+          <input type="range" id="splitGutter" min="0" max="5" step="0.1" value="0" />
+        </label>
+        <div class="row wrap">
+          <button class="btn primary" data-act="splitSelected">Split selected</button>
+          <button class="btn" data-act="splitWide">Split all wide pages</button>
+        </div>
+        <p class="hint">Tip: the <b>Source</b> view in the preview shows the cut line for the current page.</p>
+      </section>
+
+      <!-- SIZE -->
+      <section class="panel" data-panel="size">
+        <h3>Page size checker</h3>
+        <p class="hint">Sizes are measured in pixels at the export DPI (<span class="dpiLabel">150</span> DPI). The report updates live as you edit.</p>
+        <label class="field">Tolerance (px) <input type="number" id="sizeTol" value="2" min="0" class="num" /></label>
+        <div class="row">
+          <button class="btn primary" data-act="sizeCheck">Check sizes</button>
+          <button class="btn sm" data-act="sizeSelectBad">Select mismatched</button>
+        </div>
+        <div id="sizeReport" class="report"></div>
+
+        <h3>Resize / crop to size</h3>
+        <div class="grid2">
+          <label>Width px <input type="number" id="rsW" min="1" class="num" /></label>
+          <label>Height px <input type="number" id="rsH" min="1" class="num" /></label>
+        </div>
+        <label class="field">Method
+          <select id="rsMode">
+            <option value="fit">Fit – scale, pad with colour</option>
+            <option value="fill">Fill – scale, crop overflow</option>
+            <option value="stretch">Stretch – distort to exact size</option>
+          </select>
+        </label>
+        <label class="field inline">Pad colour <input type="color" id="rsBg" value="#ffffff" /></label>
+        <div class="row wrap">
+          <button class="btn accent sm" data-act="resizeBad">Fix mismatched</button>
+          <button class="btn sm" data-act="resizeSelected">Selected</button>
+          <button class="btn sm" data-act="resizeAll">All pages</button>
+          <button class="btn sm" data-act="resizeClear">Clear resize</button>
+        </div>
+      </section>
+
+      <!-- EXPORT -->
+      <section class="panel" data-panel="export">
+        <h3>Export</h3>
+        <p class="hint">Pages are exported in the current order, with all edits applied.</p>
+        <label class="field">Image format
+          <select id="exFormat">
+            <option value="image/png">PNG (lossless)</option>
+            <option value="image/jpeg" selected>JPEG</option>
+            <option value="image/webp">WebP</option>
+          </select>
+        </label>
+        <label class="field">Quality <output id="exQualityOut">92</output>
+          <input type="range" id="exQuality" min="40" max="100" value="92" />
+        </label>
+        <label class="field">Resolution (DPI for PDF pages)
+          <select id="exDpi">
+            <option>72</option><option>100</option><option selected>150</option>
+            <option>200</option><option>300</option><option>400</option><option>600</option>
+          </select>
+        </label>
+        <label class="field">File name prefix <input type="text" id="exPrefix" value="page" /></label>
+        <div class="grid2">
+          <label>Start number <input type="number" id="exStart" value="1" min="0" class="num" /></label>
+          <label>Digits <input type="number" id="exDigits" value="3" min="1" max="6" class="num" /></label>
+        </div>
+        <p class="hint">Example: <code id="exExample">page_001.jpg</code></p>
+        <div class="row wrap">
+          <button class="btn accent" data-act="exportZip">⬇ Download images ZIP</button>
+          <button class="btn" data-act="exportPdf">⬇ Download PDF</button>
+        </div>
+      </section>
+    </aside>
+
+    <!-- ============ WORKSPACE ============ -->
+    <section class="workspace" id="workspace">
+      <div class="statusbar">
+        <span id="status">No document</span>
+        <span class="spacer"></span>
+        <button class="btn sm" id="btnSelectMode" title="Tap pages to add/remove them from the selection">☐ Multi-select</button>
+        <span id="pendingBadge" class="badge warn" hidden>Previewing trim – apply or cancel in the Trim tab</span>
+      </div>
+      <div id="grid" class="grid"></div>
+      <div id="empty" class="empty">
+        <div class="empty-inner">
+          <div class="empty-icon"></div>
+          <h2>Drop a PDF here</h2>
+          <p>or</p>
+          <button class="btn primary" id="btnOpen2">Choose PDF</button>
+          <p class="hint">Everything runs locally in your browser – your files are never uploaded.</p>
+        </div>
+      </div>
+      <div id="dropOverlay" class="drop-overlay" hidden>Drop PDF or images</div>
+    </section>
+
+    <!-- ============ PREVIEW ============ -->
+    <aside class="preview">
+      <div class="preview-head">
+        <button class="btn icon sm" id="pvPrev" title="Previous page">‹</button>
+        <span id="pvTitle">Preview</span>
+        <button class="btn icon sm" id="pvNext" title="Next page">›</button>
+        <span class="spacer"></span>
+        <div class="seg">
+          <button class="seg-btn active" data-pv="result" title="Final page with all edits">Result</button>
+          <button class="seg-btn" data-pv="source" title="Original page with crop overlay">Source</button>
+        </div>
+        <button class="btn icon sm" id="pvZoom" title="Toggle zoom">⤢</button>
+      </div>
+      <div class="preview-stage" id="pvStage">
+        <canvas id="pvCanvas"></canvas>
+        <div class="pv-empty" id="pvEmpty">Select a page to preview</div>
+      </div>
+      <dl class="preview-info" id="pvInfo"></dl>
+    </aside>
+  </main>
+
+  <nav class="mobile-nav" id="mobileNav">
+    <button data-mv="tools"><span>🛠</span>Tools</button>
+    <button data-mv="pages" class="active"><span>▦</span>Pages</button>
+    <button data-mv="preview"><span>👁</span>Preview</button>
+  </nav>
+
+  <div id="progress" class="modal" hidden>
+    <div class="modal-box">
+      <h3 id="progTitle">Working…</h3>
+      <div class="bar"><div id="progBar"></div></div>
+      <p id="progText" class="hint"></p>
+      <button class="btn sm" id="progCancel">Cancel</button>
+    </div>
+  </div>
+  <div id="toast" class="toast" hidden></div>
+
+  <input type="file" id="filePdfOpen" accept="application/pdf,.pdf" hidden />
+  <input type="file" id="filePdfInsert" accept="application/pdf,.pdf" multiple hidden />
+  <input type="file" id="fileImages" accept="image/*" multiple hidden />
+</body>
+</html>
